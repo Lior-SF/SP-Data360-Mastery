@@ -346,7 +346,9 @@ class TestFencesLinksAndAnchors(TempRepoTestCase):
         self.assertIn("unclosed fenced code block", buf.getvalue())
 
     def test_url_encoded_relative_link_paths(self) -> None:
-        self.write("references/my guide.md", "# My Heading\n")
+        target = self.write("references/my guide.md", "# My Heading\n")
+        self.assertTrue(vs.exists_case_exact(target, self.root))
+        self.assertFalse(vs.exists_case_exact(self.root / "references" / "My Guide.md", self.root))
         self.write(
             "README.md",
             "[ok](references/my%20guide.md)\n"
@@ -358,7 +360,7 @@ class TestFencesLinksAndAnchors(TempRepoTestCase):
         vs.check_links(report)
         self.assertEqual(report.count("ERROR"), 2, report.findings)
         messages = [f[3] for f in report.findings]
-        self.assertTrue(any("case mismatch" in m and "My%20Guide.md" in m for m in messages))
+        self.assertTrue(any("broken link" in m and "My%20Guide.md" in m for m in messages))
         self.assertTrue(any("escapes repository root" in m for m in messages))
 
 
