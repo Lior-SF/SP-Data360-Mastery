@@ -4,7 +4,7 @@
 
 - Reading a personalization point's decisions as JSON, checking them, and creating or changing decisions without the decision wizard, through the Personalization Connect REST API.
 - Reading the profile data graph record a decision evaluates, through the Data 360 Connect API (§8).
-- Baseline: Connect REST API v67.0 and SP Help at release 264.0.0. Concepts (points, decisions, targeting rules, merge fields, priority) are in [decisioning.md](decisioning.md) §5–§6; this file covers only the API mechanics.
+- Baseline: Connect REST API v68.0 and SP Help at release 264.0.0. Concepts (points, decisions, targeting rules, merge fields, priority) are in [decisioning.md](decisioning.md) §5–§6; this file covers only the API mechanics.
 - Labels:
   - Documented facts carry `[src](url)`. The input schema in §3 comes from the API reference's published schema.
   - "(Field-verified)": a request run in a real org that produced the stated result.
@@ -25,13 +25,16 @@
 
   | Method | Resource | Does |
   |---|---|---|
+  | `GET` | `/personalization/personalization-points` | Lists points (`dataSpaceIdOrName`, `limit`, `offset` → `PersonalizationPointCollection`, v68.0) |
   | `POST` | `/personalization/personalization-points` | Creates a point |
   | `GET` | `/personalization/personalization-points/{idOrName}` | Reads a point and its decisions |
   | `PUT` | `/personalization/personalization-points/{idOrName}` | Updates a point, decisions included |
   | `DELETE` | `/personalization/personalization-points/{idOrName}` | Deletes a point (irreversible; not part of this workflow, don't call it without a backup and approval) |
 
-- **URL:** `https://<INSTANCE>/services/data/v67.0` followed by the resource [src](https://developer.salesforce.com/docs/platform/connect-rest-api/guide/intro_building_url.html). `{idOrName}` takes the record ID or the API name, so `<POINT_API_NAME>` works.
-- **Version:** `targetingRules` on a decision input is available from v67.0, merge-field `fieldName`, `objectPath` and sort settings from v67.0, and `mergeFields` from v66.0 [src](https://developer.salesforce.com/docs/platform/connect-rest-api/references/connect-rest-api-personalization). Use v67.0 or later.
+  Content schemas also expose `GET /personalization/personalization-schemas` (`dataSpaceIdOrName`, `limit`, `offset`, `personalizationType` → `PersonalizationSchemaCollection`, v68.0), plus `POST`, `GET`, `PATCH`, and `DELETE` on `/personalization/personalization-schemas/{idOrName}` [src](https://developer.salesforce.com/docs/platform/connect-rest-api/references/connect-rest-api-personalization).
+
+- **URL:** `https://<INSTANCE>/services/data/v68.0` followed by the resource [src](https://developer.salesforce.com/docs/platform/connect-rest-api/guide/intro_building_url.html). `{idOrName}` takes the record ID or the API name, so `<POINT_API_NAME>` works.
+- **Version:** `targetingRules` on a decision input and merge-field `fieldName`, `objectPath` and sort settings require **v67.0+** (`mergeFields` from v66.0); **v68.0** is current and adds the collection `GET` endpoints and `experiments` on `PersonalizationDecision` [src](https://developer.salesforce.com/docs/platform/connect-rest-api/references/connect-rest-api-personalization).
 - **Decisions have no resource of their own.** They're read and written inside the point. `POST` on `/{idOrName}` returns `HTTP Method 'POST' not allowed. Allowed are DELETE,GET,HEAD,PUT` (Field-verified).
 - **How `PUT` treats `decisions[]` (Field-verified):**
   - **Add:** send every existing decision plus the new one at the end. The new decision is created with a new `id` and the next priority.
@@ -42,7 +45,7 @@
 - **Example request** (fake values; `Homepage_Hero` stands for `<POINT_API_NAME>`):
 
   ```http
-  GET https://<INSTANCE>/services/data/v67.0/personalization/personalization-points/Homepage_Hero
+  GET https://<INSTANCE>/services/data/v68.0/personalization/personalization-points/Homepage_Hero
   Authorization: Bearer <ORG_SESSION_OR_OAUTH_TOKEN>
   X-Chatter-Entity-Encoding: false
   ```
@@ -67,7 +70,7 @@
   - Rule `type`: `CalculatedInsight`, `Field`, `Group`, `RelatedField`.
   - Group `operator`: `And`, `Or`.
   - Merge field `resourceType`: `CalculatedInsight`, `DirectAttribute`, `RelatedAttribute`, `SegmentMembershipsDmo`; `sortOrder`: `Ascending`, `Descending`.
-  - `source` (Connect input spelling; the DMO and platform object spell their values differently, [decisioning.md](decisioning.md) §5.2): `Agentforce`, `BlockBuilder`, `ExperienceBuilder`, `FlowBuilder`, `PersonalizationApp`, `PersonalizationCampaign`.
+  - `source` (`PersonalizationSourceEnum`; Connect input spelling — the DMO and platform object spell their values differently, [decisioning.md](decisioning.md) §5.2): `Agentforce`, `BlockBuilder`, `ExperienceBuilder`, `FlowBuilder`, `MarketingPersonalizationCampaign` (added in v68.0), `PersonalizationApp`, `PersonalizationCampaign`, `Wpm` (added in v68.0).
 - **Constraints stated in the schema:**
   - Decision names must be unique within a point.
   - A decision-defined schema needs `personalizerName`, the recommender must be active, and its content schema must match the point's.
@@ -81,7 +84,7 @@
 
 ## 4. Rule tree and decision shape
 
-- **Decision on read (Field-observed, undocumented).** `GET` adds read-only keys to each decision: `id` (prefix `9pb`), `url`, `criteria`, and created and modified dates and user IDs. There's no priority field. `Always (No Rules)` reads as `targetingRules: null`.
+- **Decision on read (Field-observed, undocumented; `experiments` documented in v68.0).** `GET` adds read-only keys to each decision: `id` (prefix `9pb`), `url`, `criteria`, `experiments` (`PersonalizationDecisionExperiment[]`, added in v68.0 [src](https://developer.salesforce.com/docs/platform/connect-rest-api/references/connect-rest-api-personalization)), and created and modified dates and user IDs. There's no priority field. `Always (No Rules)` reads as `targetingRules: null`.
 - **Merge fields (Field-observed, undocumented).** A value references a merge field as `{{{<MERGE_FIELD_NAME>}}}`, and `objectPath` runs from the graph root (empty for a direct attribute).
 - **Rule nodes.** These shapes were written through `PUT` and rendered correctly in the decision wizard (Field-verified):
 
@@ -139,7 +142,7 @@
 The response isn't accepted as-is. These conversions were needed (Field-verified):
 
 - **Remove `contextName`** from every rule. Input rejects it: `Unrecognized field "contextName"`.
-- **Remove read-only keys** that aren't in the input schema (§3): `id`, `url`, `status`, `criteria`, `createdById`, `createdDate`, `lastModifiedById`, `lastModifiedDate`.
+- **Remove read-only keys** that aren't in the input schema (§3): `id`, `url`, `status`, `criteria`, `experiments` (v68.0 `PersonalizationDecisionExperiment[]`), `createdById`, `createdDate`, `lastModifiedById`, `lastModifiedDate`.
 - **Drop `null` values.** The verified request carried none; whether `null` is rejected is (UNVERIFIED).
 - **Read with `X-Chatter-Entity-Encoding: false`**, or decode `&amp;` and other entities before writing (§2).
 
@@ -148,8 +151,8 @@ A minimal converter for a raw `GET` response saved as `point.json`:
 ```python
 import json, sys
 
-READ_ONLY = {"id", "url", "status", "criteria", "contextName", "createdById",
-             "createdDate", "lastModifiedById", "lastModifiedDate"}
+READ_ONLY = {"id", "url", "status", "criteria", "contextName", "experiments",
+             "createdById", "createdDate", "lastModifiedById", "lastModifiedDate"}
 
 def clean(node):
     if isinstance(node, dict):
@@ -158,7 +161,8 @@ def clean(node):
         return [clean(v) for v in node]
     return node
 
-json.dump(clean(json.load(open(sys.argv[1]))), sys.stdout, ensure_ascii=False, indent=2)
+with open(sys.argv[1], encoding="utf-8") as f:
+    json.dump(clean(json.load(f)), sys.stdout, ensure_ascii=False, indent=2)
 ```
 
 `rootPersonalizationPointId` is in the input schema for derived points, so the script keeps it. The verified request left it out; if a `PUT` rejects it on a point that isn't derived, delete it by hand (UNVERIFIED).
@@ -197,7 +201,7 @@ Don't write rule JSON from the business description. Ask for these first:
 
 Then:
 
-1. Draft the other decisions by copying the seed's shapes and changing values, one audience at a time. Where several conditions must hold on the same child row (for example two attributes of one card or one subscription), put them together in one condition on that child object, because separate nested `AtLeastOne` conditions can be met by different rows (§4).
+1. Draft the other decisions by copying the seed's shapes and changing values, one audience at a time. Where several conditions must hold on the same child row (for example two attributes of one subscription or one order), put them together in one condition on that child object, because separate nested `AtLeastOne` conditions can be met by different rows (§4).
 2. Build the full body per §5 and write it as `Draft` to a test point (§6), with every existing decision kept.
 3. Check `Priority` in the UI right after the first write. Whether the array order sets priority for several new decisions is (UNVERIFIED); if the order is wrong, reorder in the UI.
 4. Run the QA checklist (§7) on the `GET` of what was written, and show the user the findings before anything goes `Live`.
@@ -244,18 +248,21 @@ A decision's rules run against the visitor's record in the point's profile data 
   | `GET` | `/ssot/data-graphs/data/{dataGraphEntityName}?lookupKeys=[…]` | Records matching a lookup key |
   | `GET` | `/ssot/data-graphs/data/{dataGraphEntityName}/{id}` | The record whose root primary key is `{id}`; `live` (v63.0) toggles live lookup |
   | `GET` | `/ssot/data-graphs/metadata?dataGraphEntityName=<PROFILE_DATA_GRAPH_NAME>` | The graph definition |
+  | `POST` | `/ssot/data-graphs/{dataGraphName}/actions/refresh` | Triggers a graph refresh (v64.0) |
+  | `POST` | `/ssot/data-graphs/{dataGraphName}/actions/activate` | Saves and builds a draft graph (`Save and Build`, v67.0) |
 
-- **URL and auth:** the same `https://<INSTANCE>/services/data/v67.0` base as §2, with the caller's own org session. No Data 360 tenant token is needed (Field-verified).
-- **Lookup keys** [src](https://developer.salesforce.com/docs/atlas.en-us.apexref.meta/apexref/apex_ConnectAPI_CdpQuery_static_methods.htm):
+- **URL and auth:** the same `https://<INSTANCE>/services/data/v68.0` base as §2, with the caller's own org session. No Data 360 tenant token is needed (Field-verified).
+- **Lookup keys** [src](https://developer.salesforce.com/docs/platform/apex-ref/references/apex-ref/apex-connectapi-cdpquery-static-methods.html):
   - The root's primary key, `[ssot__Id__c=<UNIFIED_ID>]`.
   - A source ID through the identity link DMO, `[<LINK_DMO>__dlm.SourceRecordId__c=<SOURCE_ID>]`. For the standard Individual graph `<LINK_DMO>` is `IndividualIdentityLink`; the graph metadata lists the exact name. A web device ID and a batch-loaded record ID both worked, sent with the brackets unencoded (Field-verified). If a client rejects the URL, encode it as `%5B…%3D…%5D`.
+  - **Secondary lookups (standard graphs only):** up to 3 text or number fields per standard data graph can be indexed for non-primary-key lookups (max 100 records per query, non-paginated); secondary lookups aren't supported on real-time data graphs [src](https://help.salesforce.com/s/articleView?id=data.c360_a_limits_and_guidelines.htm&release=264.0.0&type=5).
   - `dataspace` defaults to `default`.
 - **Example requests** (fake values; `Customer_Profile_RT` stands for `<PROFILE_DATA_GRAPH_NAME>`, `0f1e2d3c4b5a6978` for a web device ID):
 
   ```http
-  GET https://<INSTANCE>/services/data/v67.0/ssot/data-graphs/data/Customer_Profile_RT?lookupKeys=[IndividualIdentityLink__dlm.SourceRecordId__c=0f1e2d3c4b5a6978]
-  GET https://<INSTANCE>/services/data/v67.0/ssot/data-graphs/data/Customer_Profile_RT?lookupKeys=[IndividualIdentityLink__dlm.SourceRecordId__c=0f1e2d3c4b5a6978]&noCache=true
-  GET https://<INSTANCE>/services/data/v67.0/ssot/data-graphs/metadata?dataGraphEntityName=Customer_Profile_RT
+  GET https://<INSTANCE>/services/data/v68.0/ssot/data-graphs/data/Customer_Profile_RT?lookupKeys=[IndividualIdentityLink__dlm.SourceRecordId__c=0f1e2d3c4b5a6978]
+  GET https://<INSTANCE>/services/data/v68.0/ssot/data-graphs/data/Customer_Profile_RT?lookupKeys=[IndividualIdentityLink__dlm.SourceRecordId__c=0f1e2d3c4b5a6978]&noCache=true
+  GET https://<INSTANCE>/services/data/v68.0/ssot/data-graphs/metadata?dataGraphEntityName=Customer_Profile_RT
   ```
 
   Send each with `Authorization: Bearer <ORG_SESSION_OR_OAUTH_TOKEN>`. The first reads the real-time copy, the second the standard copy, the third the graph definition.
@@ -272,7 +279,8 @@ A decoder for a lookup response saved as `record.json` (unescapes only if entiti
 import html, json, sys
 from collections import Counter
 
-resp = json.load(open(sys.argv[1]))
+with open(sys.argv[1], encoding="utf-8") as f:
+    resp = json.load(f)
 counts = Counter()
 
 def walk(node, path):
@@ -294,13 +302,13 @@ for path, n in sorted(counts.items()):
     print(f"{n:5}  {path}")
 ```
 
-The record holds personal data. Mask names, member numbers, device IDs and federated IDs before sharing it outside the project team.
+The record holds personal data. Mask names, user IDs, device IDs and federated IDs before sharing it outside the project team.
 
 **Reading the result (Field-observed, undocumented):**
 
 - **One lookup returns the whole person.** A device ID returns the unified record with links from every source. A link being present proves nothing: check what's nested under the link that should carry the business data.
 - **Fresh sessions exist only in the real-time copy.** A device first seen today returned the real-time record, while `noCache=true` returned no match. The stored link DMO in Query Editor also lacked that device. The standard copy and the stored links pick a device up only after identity resolution and the next graph refresh. For a live web session, use the default lookup.
-- **A sign-in moves the device under the member's profile.** Before sign-in, the lookup returned the device under its own unified ID with one link. After sign-in, the same lookup returned the member's unified ID with the member's links and data. That's documented real-time matching: identity received from the real-time personalization process is matched "in milliseconds" to an existing unified profile in the real-time graph, and an input that isn't an exact match returns no profile [src](https://help.salesforce.com/s/articleView?id=data.c360_a_identity_resolution_match_type_compare.htm&release=264.0.0&type=5). Data from other streams reaches the record more slowly ([field-guide-data.md](field-guide-data.md) §3).
+- **A sign-in moves the device under the signed-in user's profile.** Before sign-in, the lookup returned the device under its own unified ID with one link. After sign-in, the same lookup returned the person's unified ID with their links and data. That's documented real-time matching: identity received from the real-time personalization process is matched "in milliseconds" to an existing unified profile in the real-time graph, and an input that isn't an exact match returns no profile [src](https://help.salesforce.com/s/articleView?id=data.c360_a_identity_resolution_match_type_compare.htm&release=264.0.0&type=5). Data from other streams reaches the record more slowly ([field-guide-data.md](field-guide-data.md) §3).
 - **Child rows are capped.** A profile with more than 100 identity links returned 100 links plus the current device. That matches the documented default of 100 records per DMO, sorted by primary key and adjustable up to 1,000 [src](https://help.salesforce.com/s/articleView?id=data.c360_a_limits_and_guidelines.htm&release=264.0.0&type=5) [src](https://help.salesforce.com/s/articleView?id=data.c360_a_limit_child_records_data_graph.htm&release=264.0.0&type=5). Links past the cap, and everything under them, are absent, so related-object rules can fail for heavily linked profiles (inference). Test identities reused across many browsers hit it first. Use a sort and limit or a condition on the link node, and test with identities that have few devices.
 - **Diagnose "did not qualify."** Take the decision's rules from a `GET` of the point (§4) and walk them against the record:
   - Root `Field` conditions read the root's values.
@@ -316,7 +324,7 @@ The record holds personal data. Mask names, member numbers, device IDs and feder
 - How priority is set through the API. The input has no priority field, and creation order sets the initial priority [src](https://help.salesforce.com/s/articleView?id=mktg.persnl_personalization_point_considerations.htm&release=264.0.0&type=5). A decision appended at the end of `decisions[]` got the next priority (Field-verified). Whether reordering the array changes the priority of existing decisions is (UNVERIFIED); change priority in the UI.
 - Keys of `CalculatedInsight` rules, `Or` groups below the root, and operators beyond the partial list in §4 are undocumented. Build one in the wizard, `GET` it, and copy the shape.
 - Whether `Count` with `Equals 0` evaluates true for a profile with no related rows (UNVERIFIED).
-- A data graph record can hold a link with nothing nested under it, while the source rows exist in the DMOs (Field-observed, undocumented). In the case seen, the source record had no stored identity link, its ruleset runs ended with records skipped for exceeding the documented 15 KB size [src](https://help.salesforce.com/s/articleView?id=data.c360_a_limits_and_guidelines.htm&release=264.0.0&type=5) ([field-guide-data.md](field-guide-data.md) §1), and it carried dozens of duplicate contact points because each load gave them new primary keys (Field-observed, undocumented). That the skip produced the empty link is inference, and whether related contact points count toward the 15 KB is (UNVERIFIED). **Check:** the identity resolution run status for "skipped … greater than 15KB", and the contact point rows per source record. **Fix:** keep contact point primary keys stable across loads and remove the duplicates. Whether the record then links on the next run is (UNVERIFIED).
+- A data graph record can hold a link with nothing nested under it, while the source rows exist in the DMOs (Field-observed, undocumented). In the case seen, the source record had no stored identity link, its ruleset runs ended with records skipped for exceeding the 15 KB input-record limit, and it carried dozens of duplicate contact points because each load gave them new primary keys (Field-observed, undocumented). Identity resolution troubleshooting explicitly defines an input record as the primary DMO record **plus all corresponding contact point DMO records**, capped at **15 KB** (records exceeding 15 KB aren't considered for unification) [src](https://help.salesforce.com/s/articleView?id=data.c360_a_resolution_troubleshooting_ir_errors.htm&release=264.0.0&type=5) [src](https://help.salesforce.com/s/articleView?id=data.c360_a_limits_and_guidelines.htm&release=264.0.0&type=5) ([field-guide-data.md](field-guide-data.md) §1). That the skip produced the empty link is (inference). **Check:** the identity resolution run status for "greater than 15 KB", and the contact point rows per source record. **Fix:** keep contact point primary keys stable across loads and remove the duplicates. Whether the record then links on the next run is (UNVERIFIED).
 - Whether the decision engine reads the same record the lookup returns, including the fallback to the standard copy (inference; the docs describe the lookup, not the engine's read).
 
 ## Sources
@@ -324,7 +332,7 @@ The record holds personal data. Mask names, member numbers, device IDs and feder
 Connect REST API:
 - https://developer.salesforce.com/docs/platform/connect-rest-api/references/connect-rest-api-personalization
 - https://developer.salesforce.com/docs/data/connectapi/references/spec
-- https://developer.salesforce.com/docs/atlas.en-us.apexref.meta/apexref/apex_ConnectAPI_CdpQuery_static_methods.htm
+- https://developer.salesforce.com/docs/platform/apex-ref/references/apex-ref/apex-connectapi-cdpquery-static-methods.html
 - https://developer.salesforce.com/docs/platform/connect-rest-api/guide/intro_building_url.html
 - https://developer.salesforce.com/docs/platform/connect-rest-api/guide/intro_encoding.html
 - https://developer.salesforce.com/docs/platform/connect-rest-api/guide/intro_architecture.html
@@ -340,3 +348,4 @@ Data 360 Help:
 - https://help.salesforce.com/s/articleView?id=data.c360_a_limits_and_guidelines.htm&release=264.0.0&type=5
 - https://help.salesforce.com/s/articleView?id=data.c360_a_limit_child_records_data_graph.htm&release=264.0.0&type=5
 - https://help.salesforce.com/s/articleView?id=data.c360_a_identity_resolution_match_type_compare.htm&release=264.0.0&type=5
+- https://help.salesforce.com/s/articleView?id=data.c360_a_resolution_troubleshooting_ir_errors.htm&release=264.0.0&type=5

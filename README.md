@@ -138,15 +138,16 @@ Install by git clone only. Don't copy or zip the folder with a private terms fil
 
 ## Accuracy model
 
-- **Baseline:** Salesforce release 264 (Winter '27) documentation.
+- **Baseline:** Salesforce release 264 (Winter '27, including October–December 2026 updates and Connect REST API `v68.0`) documentation.
+- **Sources:** Salesforce Personalization help, the Salesforce Personalization developer guide, the Salesforce Interactions SDK (Data 360) guide, Data 360 help, and release notes. Workshop and third-party sources are secondary and always labeled. MCP pages are cited only to explain differences.
 - **`[src](url)`** — the fact is supported by that official page.
 - **`(UNVERIFIED)`** — useful, but not confirmed in documentation.
 - **`(Field-observed, undocumented)`** — behavior seen in real implementations but absent from documentation. Re-test after SDK upgrades.
-- **Sources:** Salesforce Personalization help, the Salesforce Personalization developer guide, the Salesforce Interactions SDK (Data 360) guide, Data 360 help, and release notes. Workshop and third-party sources are secondary and always labeled. MCP pages are cited only to explain differences.
 - **`(Field-verified)`** — behavior confirmed by testing in an org, not stated in documentation.
 - **`(inference)`** — reasoned from the cited documentation, not stated by it.
 - **`(workshop source)`** and **`(third-party)`** — a secondary source: a Salesforce partner workshop, or a site that isn't Salesforce. Treat these as hints, not documentation.
-- **Verification:** the files in v1.0.0 were researched from the documentation and independently re-verified claim by claim. The last full independent re-verification, in v1.6.1 (September 2026), covered the text added in v1.4.0 to v1.6.0 against the release 264 documentation, and each cited page was checked to belong to Salesforce Personalization rather than MCP. Later additions (v1.7.0 onward, including `headless-decisions.md`) were not independently re-verified. They are cited or labeled `(UNVERIFIED)`, `(Field-observed, undocumented)`, `(Field-verified)` or `(inference)`. See [CHANGELOG.md](CHANGELOG.md). Where two official pages disagree, the skill says so instead of picking one.
+- **`(verbatim)`** / **`doc sample (verbatim)`** — copied directly from an official Salesforce page or sample.
+- **Verification:** the entire skill — `SKILL.md` and every file under `references/`, including `headless-decisions.md` and the field guides — was re-verified against live release 264 (Winter '27, October–December 2026) documentation and Connect REST API `v68.0` in v1.12.0 (December 2026), confirming each cited page belongs to Salesforce Personalization rather than MCP, plus blind QA evaluation and automated validator unit tests. See [CHANGELOG.md](CHANGELOG.md). Where two official pages disagree, the skill says so instead of picking one.
 
 ## Report a problem or contribute
 

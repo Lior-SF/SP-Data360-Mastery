@@ -16,14 +16,17 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Run validator unit tests
+        run: python -m unittest discover -s scripts -p 'test_*.py' -v
       - name: Validate structure, links and publication safety
         env:
-          # Optional repository secret: comma- or newline-separated customer
+          # Repository secret: comma- or newline-separated customer
           # names that must never appear in the published skill. Not available to
           # pull requests from forks.
           BANNED_TERMS: ${{ secrets.BANNED_TERMS }}
+          REQUIRE_TERMS: ${{ github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) }}
         run: |
           args="--strict"
           # Fork pull requests get no secrets, so the term check is skipped there.
-          if [ -n "$BANNED_TERMS" ]; then args="$args --require-terms"; fi
+          if [ "$REQUIRE_TERMS" = "true" ]; then args="$args --require-terms"; fi
           python scripts/validate_skill.py $args
