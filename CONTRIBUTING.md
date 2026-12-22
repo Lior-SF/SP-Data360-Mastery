@@ -43,7 +43,7 @@ Watch the prefixes: `mc_persnl_` is SP, `mc_pers_` is MCP. Prefer the current re
 
 | Topic | File |
 |---|---|
-| Guardrails, routing, the most-missed facts | `SKILL.md` (keep under 500 lines) |
+| Guardrails, routing, the most-missed facts | `SKILL.md` (500 lines or fewer) |
 | New-customer discovery, architecture, setup order, use-case patterns, go-live | `references/implementation-playbook.md` |
 | Setup, permissions, licensing, DMOs, limits | `references/platform-and-setup.md` |
 | Documented Data 360 data layer: streams, DLOs, DMOs, mapping, identity DMOs, rulesets, match and reconciliation rules, unified outputs, data graphs, data-layer QA SQL | `references/data-360-foundations.md` |
@@ -86,15 +86,16 @@ When a field lesson only refines a topic that already lives in another reference
 
 1. Create a branch.
 2. Edit, citing a source for every fact.
-3. Run the validator:
+3. Run the validator and its unit tests:
 
    ```bash
+   python3 -m unittest discover -s scripts -p 'test_*.py' -v
    python3 scripts/validate_skill.py --strict
    ```
 
-   To block customer names locally, list them one per line in `~/.config/sp-data360-mastery/customer-terms.txt`. This file lives **outside** the repository. The validator also reads `.customer-terms.txt` in the repository root as a fallback (git-ignored, never commit it), and `--terms-file <path>` replaces both defaults. Don't keep a terms file inside the skill folder, and don't zip or copy that folder with one inside. Add `--require-terms` to fail when no terms were loaded.
+   To block customer names locally, list them one per line in `~/.config/sp-data360-mastery/customer-terms.txt`. This file lives **outside** the repository. The validator also reads `.customer-terms.txt` in the repository root as a fallback (git-ignored, never commit it), and `--terms-file <path>` replaces both defaults (failing if an explicit path does not exist). Don't keep a terms file inside the skill folder, and don't zip or copy that folder with one inside. Add `--require-terms` to fail when no terms were loaded.
 
-   CI runs the same command with `--strict`. It reads the terms from the `BANNED_TERMS` repository secret, and adds `--require-terms` when that secret exists. Pull requests from forks get no secrets, so they run **without** the customer-term check. A maintainer must run it locally before merging them.
+   CI runs the validator unit tests and `validate_skill.py --strict`. On `push` and same-repository pull requests, CI passes `--require-terms` and reads the terms from the `BANNED_TERMS` repository secret (failing closed if the secret is missing or empty). Pull requests from forks get no secrets, so they run **without** the customer-term check. A maintainer must run it locally before merging them.
 4. Add an entry under `Unreleased` in [CHANGELOG.md](CHANGELOG.md).
 5. Open a pull request and complete the checklist. CI must pass, and a code owner reviews it.
 

@@ -43,13 +43,14 @@
 - **Salesforce Data 360 Sitemap Builder** (Chrome extension, low/no-code; release 260) generates sitemap and schema [src](https://help.salesforce.com/s/articleView?id=mktg.persnl_qs_sitemap_building.htm&release=264.0.0&type=5) [src](https://help.salesforce.com/s/articleView?id=release-notes.rn_persnl_data_360_sitemap_builder.htm&release=260&type=5).
   - Tabs: `Settings` (data space, logging level, how the sitemap reacts to URL changes), `Consent Management`, `Page Types`, `Resolvers` (Element Selection or Custom JavaScript), `Profile Attributes` (SDK sends `deviceId` by default), `Events`, `Schema` [src](https://help.salesforce.com/s/articleView?id=mktg.persnl_qs_sitemap_bldr_tabs.htm&release=264.0.0&type=5).
   - Modes: `Configure`, `Inject` (local test before deploy), `Debug` (Data 360 event structure and decisioning payloads), `Review & Download` [src](https://help.salesforce.com/s/articleView?id=mktg.persnl_qs_sitemap_bldr_modes.htm&release=264.0.0&type=5).
-- WPM access: append `?sf_personalization_wpm` (or `&sf_personalization_wpm`); sandboxes use `?sf_personalization_wpm&sf_personalization_wpm_env=prod_sandbox` (or `&` when the URL already has a query); disable popup blockers if the login window doesn't open [src](https://help.salesforce.com/s/articleView?id=mktg.persnl_wpm_access_web_personalization_manager.htm&release=264.0.0&type=5). Needs third-party cookies and "a Personalization Admin or Personalization User permission set" [src](https://help.salesforce.com/s/articleView?id=mktg.persnl_wpm_prerequisites.htm&release=264.0.0&type=5); the access page's permission table instead names a "Web Personalization Manager user permission set" (doc conflict; see [platform-and-setup.md](platform-and-setup.md) §3).
+- WPM access (primary): `Data Cloud Setup` → `Configuration` → `Websites & Mobile Apps` → website → `Personalization` tab → `Open Web Personalization Manager` (dropdown: `Copy WPM URL`, `Copy WPM Bookmarklet`). Alternative: append `?sf_personalization_wpm` (or `&sf_personalization_wpm`); sandboxes use `?sf_personalization_wpm&sf_personalization_wpm_env=prod_sandbox` (or `&` when the URL already has a query); disable popup blockers if the login window doesn't open [src](https://help.salesforce.com/s/articleView?id=mktg.persnl_wpm_access_web_personalization_manager.htm&release=264.0.0&type=5). Needs third-party cookies and "a Personalization Admin or Personalization User permission set" [src](https://help.salesforce.com/s/articleView?id=mktg.persnl_wpm_prerequisites.htm&release=264.0.0&type=5); the access page's permission table instead names a "Web Personalization Manager user permission set" (doc conflict; see [platform-and-setup.md](platform-and-setup.md) §3).
 - WPM lists only personalization points in the data space configured in the site's sitemap [src](https://help.salesforce.com/s/articleView?id=mktg.persnl_wpm_use_predefined_templates.htm&release=264.0.0&type=5), and only points built on a **real-time** profile data graph [src](https://help.salesforce.com/s/articleView?id=mktg.persnl_personalization_point_standard_profile_data_graphs.htm&release=264.0.0&type=5).
 
 ### Tag placement and cookie domain
 
 - Documented: copy the CDN script from the connector's **Integration Guide**, add it with a `<script>` tag in `<head>`, then call `init` [src](https://developer.salesforce.com/docs/marketing/einstein-personalization/guide/integrate-salesforce-interactions-sdk.html). The SDK and sitemap ship together from the CDN [src](https://developer.salesforce.com/docs/data/data-cloud-int/guide/c360-a-salesforce-web-sdk.html).
-- Undocumented for SP: `async`/`defer`, tag-manager deployment, CSP host lists. Guidance (inference): load early in `<head>` on every template, including checkout and confirmation pages; late loading (async, or a tag manager firing on DOM-ready) risks flicker and a missed first page event. If a tag manager is mandated, fire on its earliest trigger on every page and test flicker and first-page events.
+- CSP: Interactions SDK and WPM use inline scripts; prefer a per-response server-generated CSP nonce (same nonce on `script-src` and `style-src`, plus `<script nonce="...">`) or `unsafe-inline` fallback; WPM specifically requires `style-src 'unsafe-inline'` for LWC inline styles (it can run without `script-src 'unsafe-inline'` when SDK and WPM CDN URLs are allowlisted) [src](https://developer.salesforce.com/docs/marketing/einstein-personalization/guide/configure-content-security-policies.html).
+- Undocumented for SP: `async`/`defer`, tag-manager deployment. Guidance (inference): load early in `<head>` on every template, including checkout and confirmation pages; late loading (async, or a tag manager firing on DOM-ready) risks flicker and a missed first page event. If a tag manager is mandated, fire on its earliest trigger on every page and test flicker and first-page events.
 - `cookieDomain` sets the domain of the first-party identity cookies and defaults to the current site's domain [src](https://developer.salesforce.com/docs/data/salesforce-interactions-sdk/guide/c360a-api-initialization.html). Set it to the registrable domain (e.g. `example.com`) to share one anonymous ID across subdomains; separate registrable domains can't share cookies and stitch only through known-user identity resolution (inference from cookie rules). Set it in `init`: `setCookieDomain()` later needs `reinit()` [src](https://developer.salesforce.com/docs/data/salesforce-interactions-sdk/guide/c360a-api-identity.html).
 
 ## 2. `SalesforceInteractions.init`
@@ -138,7 +139,7 @@ Source: [src](https://developer.salesforce.com/docs/data/salesforce-interactions
 - Field lessons: identity resolution design, limits, full-rerun triggers and real-time prerequisites (if scheduled runs don't merge web with CRM, real-time won't either): [field-guide-data.md](field-guide-data.md) §1. Browser capture (append-only data layers, logout signals, persisted binding, byte-for-byte identifiers, memo keying): [field-guide-web.md](field-guide-web.md) §2.
 - Data 360: real-time runs execute all criteria as exact/exact-normalized regardless of configured method, ignore Match on Blank, and the data is re-unified in the next scheduled run [src](https://help.salesforce.com/s/articleView?id=data.c360_a_identity_resolution_real_time.htm&release=264.0.0&type=5). The real-time data graph refreshes from the Unified Individual DMO every 24 hours ("during the pilot period" wording) [src](https://help.salesforce.com/s/articleView?id=data.c360_a_identity_resolution_configure_real_time_matching.htm&release=264.0.0&type=5).
 - **Which individual decisions evaluate**:
-  - For web personalization through WPM, the profile data graph must be real-time with the Unified Individual as primary DMO [src](https://help.salesforce.com/s/articleView?id=mktg.persnl_setup_data_graphs_using.htm&release=264.0.0&type=5). Point pages also allow standard graphs for callers that supply the profile, and the docs disagree on this; see [decisioning.md](decisioning.md) §1.2.
+  - For web personalization through WPM, a **real-time** profile data graph is required; `Unified Individual` is **recommended** as primary DMO (required for real-time IR; `Individual` or `Account` are also valid roots — see [decisioning.md](decisioning.md) §1.2, while `persnl_setup_data_graphs_using.htm` states Unified Individual [src](https://help.salesforce.com/s/articleView?id=mktg.persnl_setup_data_graphs_using.htm&release=264.0.0&type=5)).
   - Real-time pipeline: request carries point IDs and an individual ID → SP calls the Data 360 profile API for the real-time profile → targeting → decision → log to Data 360 [src](https://help.salesforce.com/s/articleView?id=mktg.persnl_personalization_point_real_time_profile_data_graphs.htm&release=264.0.0&type=5).
   - Decisioning API: `context.individualId` is the profile key; `unifiedIndividualId` "isn't used for profile lookup", only for experiment partitioning [src](https://developer.salesforce.com/docs/marketing/einstein-personalization/guide/decisioning-api-request-personalization.html).
   - The Web `fetch` example returns `"individualId": "ba8f56683e2ca01c"` (anonymousId-shaped) [src](https://developer.salesforce.com/docs/marketing/einstein-personalization/guide/request-personalization-through-sitemap.html). Inference: web decisions key on the source Individual (`deviceId`) resolved through real-time IR (UNVERIFIED as an explicit statement).
@@ -198,15 +199,15 @@ Source: [src](https://developer.salesforce.com/docs/data/salesforce-interactions
 ## 7. Personalization module
 
 ```js
-SalesforceInteractions.Personalization.Config.initialize({
-  personalizationExperienceConfigs: [/* optional */],
-  customFlickerDefenseConfig: { redisplayTimeoutMilliseconds: 2000, renderPersonalizationAfterTimeoutElapsed: false },
-  customEngagementConfig: /* optional, see §8 */ undefined,
-});
+if (SalesforceInteractions.Personalization && SalesforceInteractions.Personalization.Config) {
+  SalesforceInteractions.Personalization.Config.initialize({
+    customFlickerDefenseConfig: { redisplayTimeoutMilliseconds: 2000, renderPersonalizationAfterTimeoutElapsed: false },
+  });
+}
 ```
 
-- "Initialize it at the beginning of your sitemap"; call it **before** `SalesforceInteractions.init` [src](https://developer.salesforce.com/docs/marketing/einstein-personalization/guide/initialize-einstein-personalization-module.html). Guard the call (`if (SalesforceInteractions.Personalization)`) so a build without the module keeps tracking, and end the `init()` chain with `.catch` (Field-observed; [field-guide-web.md](field-guide-web.md) §3.3).
-- All three keys optional. The table types all three as `Array`, but examples pass objects for `customFlickerDefenseConfig` and `customEngagementConfig` [src](https://developer.salesforce.com/docs/marketing/einstein-personalization/guide/initialize-einstein-personalization-module.html) [src](https://developer.salesforce.com/docs/marketing/einstein-personalization/guide/example-sitemap.html).
+- "Initialize it at the beginning of your sitemap"; call it **before** `SalesforceInteractions.init` [src](https://developer.salesforce.com/docs/marketing/einstein-personalization/guide/initialize-einstein-personalization-module.html). Guarding `SalesforceInteractions.Personalization && SalesforceInteractions.Personalization.Config` lets a build without the module keep tracking; end the `init()` chain with `.catch` (Field-observed; [field-guide-web.md](field-guide-web.md) §3.3).
+- All three config keys (`personalizationExperienceConfigs`, `customFlickerDefenseConfig`, legacy `customEngagementConfig`) are optional — omit keys you don't set. The table types all three as `Array`, but examples pass objects for `customFlickerDefenseConfig` and `customEngagementConfig` [src](https://developer.salesforce.com/docs/marketing/einstein-personalization/guide/initialize-einstein-personalization-module.html) [src](https://developer.salesforce.com/docs/marketing/einstein-personalization/guide/example-sitemap.html).
 - The module publishes WPM-generated experience configurations, flicker defense and extra engagement destinations [src](https://developer.salesforce.com/docs/marketing/einstein-personalization/guide/configure-web-personalization.html).
 
 | `FlickerDefenseConfig` | Type | Default (`DEFAULT_FLICKER_DEFENSE_CONFIG`) | Meaning |
@@ -221,6 +222,7 @@ Source: [src](https://developer.salesforce.com/docs/marketing/einstein-personali
 - `SalesforceInteractions.Personalization.fetch(pointNames: string[])` returns a `Promise` of the Decisioning API response; data space from `init({ personalization: { dataspace } })`; no options argument documented [src](https://developer.salesforce.com/docs/marketing/einstein-personalization/guide/request-personalization-through-sitemap.html).
 - Web response example: `personalizations[]` with `personalizationId`, `requestId`, `individualId`, `dataSpace`, `personalizationPointId` (`9pp…`), `personalizationPointName`, `dmoName` (e.g. `ssot__GoodsProduct__dlm`), `data[]` DMO rows each carrying `personalizationContentId` = `<personalizationId>:<index>` [src](https://developer.salesforce.com/docs/marketing/einstein-personalization/guide/request-personalization-through-sitemap.html). The API reference puts `requestId` at top level (§10).
 - WPM experience flow: Personalization Experiences → **New** → **Embedded Content** → personalization point → experience template → **Location** (**Current Page Type** or **Page URL** with wildcards) → **Display Method** → **Content** tab (**Engagement Destination**, template) → **Preview Settings** (Show Overlays, Show All Personalization Experiences) → optional Individual ID → **Save** [src](https://help.salesforce.com/s/articleView?id=mktg.persnl_wpm_use_predefined_templates.htm&release=264.0.0&type=5). Manual mode edits attributes of selected elements [src](https://help.salesforce.com/s/articleView?id=mktg.persnl_wpm_manually_personalize_page_elements.htm&release=264.0.0&type=5).
+- **`Page URL` caveat:** when **Page URL** is selected, personalization runs **before** the page's sitemap resolves, so standard and custom contextual attributes (such as `anchorId` and `pageType`) are unavailable and targeting rules depending on them aren't evaluated; use **Current Page Type** instead whenever contextual attributes are needed [src](https://help.salesforce.com/s/articleView?id=mktg.persnl_wpm_use_predefined_templates.htm&release=264.0.0&type=5).
 
 | WPM Display Method | Behavior |
 | --- | --- |
@@ -238,16 +240,17 @@ Source: [src](https://help.salesforce.com/s/articleView?id=mktg.persnl_wpm_use_p
 
 ## 8. Engagement tracking
 
-| Engagement Destination (WPM) | `eventType` | Interaction names | Payload specifics | Recommended DMO |
+- **Current web guidance (connector-level tracking):** Data Cloud Setup → **Websites and Mobile Apps** → web connector → **Personalization** tab → **Personalization Engagement Tracking** → **Add Tracking Event** (requires `Data Cloud admin`). Select **Content Schema** (or **No Schema (Default)** as a fallback for points whose schema has no tracking config) and **Event Type**; Mapping Types `Content Schema Attribute`, `Action`, `Static Value`; **Advanced Settings**: **API Name**, **View Action** (`personalization-view`), **Click Action** (`personalization-click`). Data 360 engagement events only (not profile, cart, order); configured once per content schema and applied to every point using it [src](https://help.salesforce.com/s/articleView?id=mktg.persnl_experience_web_engagement_tracking.htm&release=264.0.0&type=5). **Dismiss Action** is documented on the mobile tracking page only (`persnl_experience_mobile_engagement_tracking.htm`), where mobile components must also call the tracking APIs [src](https://help.salesforce.com/s/articleView?id=mktg.persnl_experience_mobile_engagement_tracking.htm&release=264.0.0&type=5).
+- **Legacy web guidance:** `track-personalization-engagement.html` now carries an official legacy banner pointing to `persnl_experience_web_engagement_tracking.htm` [src](https://developer.salesforce.com/docs/marketing/einstein-personalization/guide/track-personalization-engagement.html). Legacy WPM Engagement Destinations and `customEngagementConfig`:
+
+| Engagement Destination (WPM, legacy) | `eventType` | Interaction names | Payload specifics | Recommended DMO |
 | --- | --- | --- | --- | --- |
 | Product Engagement (recommendation experiences only) | `catalog` | `catalog-object-view-start`, `catalog-object-click` | `id` (item), `type: "Product"`, `personalizationId`, `personalizationContentId` | Product Browse Engagement |
 | Website Engagement (Dynamic Content, formerly Manual Content) | `userEngagement` | `personalization-view`, `personalization-click` (defaults) | no `id`/`type` | Website Engagement |
 
-Source: [src](https://developer.salesforce.com/docs/marketing/einstein-personalization/guide/track-personalization-engagement.html)
+Source (legacy): [src](https://developer.salesforce.com/docs/marketing/einstein-personalization/guide/track-personalization-engagement.html)
 
-- You must update the Data Cloud Web Schema so these event types exist. The page's Website Engagement sample payload shows `interactionName: "Button Clicked"`, not the default names [src](https://developer.salesforce.com/docs/marketing/einstein-personalization/guide/track-personalization-engagement.html).
-- Custom destination: `const c = SalesforceInteractions.Personalization.Config.Engagement.get()`; `c.destinations['key'] = { label, description, disableSendingNonItemEngagementEvents, eventModifiers: { type, 'event-type', 'interaction-name' } }` (`'interaction-name'` = string or `(context) => …`, `context.name` ∈ `view`|`click`); pass `customEngagementConfig: c` to `Config.initialize` [src](https://developer.salesforce.com/docs/marketing/einstein-personalization/guide/track-personalization-engagement.html).
-- Connector-level tracking: Data Cloud Setup → **Websites and Mobile Apps** → connector → **Personalization** tab → **Personalization Engagement Tracking** → **Add Tracking Event** → **Content Schema**, **Event Type**; Mapping Types `Content Schema Attribute`, `Action`, `Static Value`; **Advanced Settings**: **API Name**, **View Action** (`personalization-view`), **Click Action** (`personalization-click`), **Dismiss Action** (none). Web and mobile; Data 360 engagement events only (not profile, cart, order); once per content schema, applied to every point using it; mobile components must still call the tracking APIs [src](https://help.salesforce.com/s/articleView?id=mktg.persnl_experience_mobile_engagement_tracking.htm&release=264.0.0&type=5).
+- Legacy custom destination: update the Data Cloud Web Schema so event types exist; `const c = SalesforceInteractions.Personalization.Config.Engagement.get()`; `c.destinations['key'] = { label, description, disableSendingNonItemEngagementEvents, eventModifiers: { type, 'event-type', 'interaction-name' } }` (`'interaction-name'` = string or `(context) => …`, `context.name` ∈ `view`|`click`); pass `customEngagementConfig: c` to `Config.initialize`. Note the Website Engagement sample payload shows `interactionName: "Button Clicked"`, not the default names [src](https://developer.salesforce.com/docs/marketing/einstein-personalization/guide/track-personalization-engagement.html).
 - Manual tracking (custom rendering or `fetch`): `sendEvent({ interaction: { name: "personalization-click", eventType: "userEngagement", catalogObjectType, catalogObjectId, personalization: { id, contentId } } })`. "Always set `id` and `contentId`": `contentId` = `personalizationContentId` for a specific product, otherwise `personalizationId` [src](https://developer.salesforce.com/docs/marketing/einstein-personalization/guide/track-personalization-engagement.html).
 - (Field-observed, undocumented): translated WPM view events `{"eventType":"userEngagement","interactionName":"personalization-view","category":"Engagement","personalizationId":X,"personalizationContentId":X}` match the Website Engagement destination and `contentId` rule; rendered roots get `data-sf-personalization-id` and are observed for visibility; a destination key `Other` appears in logs. The `-view`/`-click` attribute names and any visibility threshold are UNVERIFIED.
 
@@ -264,13 +267,16 @@ Source: [src](https://developer.salesforce.com/docs/marketing/einstein-personali
 Basis: SDK DOM manipulation "can conflict with the virtual DOM or rendering strategies of modern frameworks" [src](https://developer.salesforce.com/docs/marketing/einstein-personalization/guide/integrate-personalization-modern-frontend-frameworks.html). Row assignments are inference. Handler registration timing relative to the decision response is undocumented; test late-mounting components.
 
 ```ts
-SalesforceInteractions.Personalization.Config.ContentZoneHandler.set(name: string, {
-  onReady: (content: string, metadata: ContentZoneHandlerMetadata) => void,  // Required; runtime render
-  onRevert?: (metadata: ContentZoneHandlerMetadata) => void,  // design time only (WPM preview cancel); "recommended"
-  onHighlight?: (highlight: boolean, metadata?: ContentZoneHandlerMetadata) => void,  // design time; Shadow DOM etc.
-  path?: string,   // design time: CSS selector WPM highlights
-  label?: string,  // WPM display name; defaults to handler name
-});
+interface ContentZoneHandlerConfig {
+  onReady: (content: string, metadata: ContentZoneHandlerMetadata) => void; // Required; runtime render
+  onRevert?: (metadata: ContentZoneHandlerMetadata) => void;                // design time only (WPM preview cancel); "recommended"
+  onHighlight?: (highlight: boolean, metadata?: ContentZoneHandlerMetadata) => void; // design time; Shadow DOM etc.
+  path?: string;                                                            // design time: CSS selector WPM highlights
+  label?: string;                                                           // WPM display name; defaults to handler name
+}
+
+declare const handler: ContentZoneHandlerConfig;
+SalesforceInteractions.Personalization.Config.ContentZoneHandler.set("<HANDLER_NAME>", handler);
 ```
 
 - Rules: don't define both `path` and `onHighlight`; names unique and machine-friendly (e.g. `home_banner`); `onReady` must render, show original children when no content; deregister/reset on unmount (example: `set(name, { onReady: () => {} })`) [src](https://developer.salesforce.com/docs/marketing/einstein-personalization/guide/integrate-personalization-modern-frontend-frameworks.html).
@@ -352,7 +358,7 @@ Copy-ready templates are in [sitemap-templates.md](sitemap-templates.md):
 ## Gaps and uncertainties
 
 - `bfcacheAutoReinit`: undocumented; semantics inferred.
-- Tag loading (`async`/`defer`, tag managers, CSP host lists) and content zone handler registration timing: undocumented (§1, §9).
+- Tag loading (`async`/`defer`, tag managers) and content zone handler registration timing: undocumented (§1, §9); CSP nonce / `unsafe-inline` rules are documented (§1), though specific CDN host lists beyond `<webSdkUrl>` / `<WPMScriptUrl>` are not.
 - `init` options: the Data 360 table lists only `consents`, `cookieDomain`; `personalization` appears only in SP pages; `dataCloud.timeTracking` on its own page.
 - `reinit` coverage (re-fetch, flicker, WPM re-render) and whether `init()` resolves before a pending `consents` Promise: unstated.
 - Web consent pending state: no documented `Pending`/queue; drop-not-queue is observed only. Consent Log `opt-in` vs documented `Opt In`: observed only.
@@ -368,11 +374,11 @@ Copy-ready templates are in [sitemap-templates.md](sitemap-templates.md):
 
 SP (authoritative) — Help `https://help.salesforce.com/s/articleView?id=mktg.<slug>.htm&release=264.0.0&type=5`:
 - `persnl_setup_websdk_ep_module`, `persnl_qs_configure_website_connector`, `persnl_qs_sitemap_building`, `persnl_qs_sitemap_bldr_tabs`, `persnl_qs_sitemap_bldr_modes`
-- `persnl_wpm_access_web_personalization_manager`, `persnl_wpm_prerequisites`, `persnl_wpm_use_predefined_templates`, `persnl_wpm_manually_personalize_page_elements`, `persnl_wpm_export_and_publish`, `persnl_wpm_preview_the_experience`, `persnl_experience_web`, `persnl_experience_mobile_publish`, `persnl_experience_mobile_engagement_tracking`
+- `persnl_wpm_access_web_personalization_manager`, `persnl_wpm_prerequisites`, `persnl_wpm_use_predefined_templates`, `persnl_wpm_manually_personalize_page_elements`, `persnl_wpm_export_and_publish`, `persnl_wpm_preview_the_experience`, `persnl_experience_web`, `persnl_experience_web_engagement_tracking`, `persnl_experience_mobile_publish`, `persnl_experience_mobile_engagement_tracking`
 - `persnl_setup_real_time_identity_resolution_for_einstein_personalization`, `persnl_setup_profile_dg_for_max_rev`, `persnl_qs_add_recommended_rules_to_ir_ruleset`, `persnl_setup_data_graphs_using`, `persnl_personalization_point_real_time_profile_data_graphs`, `persnl_personalization_point_standard_profile_data_graphs`
 
 SP developer guide — `https://developer.salesforce.com/docs/marketing/einstein-personalization/guide/<page>.html`:
-- `personalize-web-experiences`, `integrate-salesforce-interactions-sdk`, `example-sitemap`, `request-personalization-through-sitemap`, `configure-web-personalization`, `initialize-einstein-personalization-module`, `configure-flicker-defense`, `set-up-content-zones`, `track-personalization-engagement`, `integrate-personalization-modern-frontend-frameworks`
+- `personalize-web-experiences`, `integrate-salesforce-interactions-sdk`, `example-sitemap`, `request-personalization-through-sitemap`, `configure-web-personalization`, `configure-content-security-policies`, `initialize-einstein-personalization-module`, `configure-flicker-defense`, `set-up-content-zones`, `track-personalization-engagement`, `integrate-personalization-modern-frontend-frameworks`
 - `decisioning-api-reference`, `decisioning-api-request-personalization`, `decisioning-api-authenticated-request`, `decisioning-api-pipeline-diagnostics`, `show-personalized-recommendations-in-flows`, `batch-personalization-output-dmo`, `personalize-mobile-experiences-android`
 
 Interactions SDK / Data 360 (authoritative) — `https://developer.salesforce.com/docs/data/salesforce-interactions-sdk/guide/c360a-api-<page>.html`:

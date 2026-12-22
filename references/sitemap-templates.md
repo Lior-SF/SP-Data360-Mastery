@@ -44,12 +44,16 @@ Documented APIs only; comments marked (inference) are design choices. Replace ev
     document.addEventListener(type, fn);
   };
 
-  /* Session memos: sessionStorage can throw (private modes, policy); fall back to memory */
-  const mem = {};
+  /* Session memos: sessionStorage can throw (private modes, QuotaExceededError, policy); fall back to H.mem */
+  const mem = (H.mem = H.mem || {});
+  let storageOk = true;
   const memo = {
-    get: (k) => { try { return sessionStorage.getItem(k); } catch (e) { return k in mem ? mem[k] : null; } },
-    set: (k, v) => { mem[k] = String(v); try { sessionStorage.setItem(k, String(v)); } catch (e) {} },
-    del: (k) => { delete mem[k]; try { sessionStorage.removeItem(k); } catch (e) {} },
+    get: (k) => {
+      if (storageOk) { try { const v = sessionStorage.getItem(k); if (v !== null) return v; } catch (e) { storageOk = false; } }
+      return Object.prototype.hasOwnProperty.call(mem, k) ? mem[k] : null;
+    },
+    set: (k, v) => { const s = String(v); mem[k] = s; if (storageOk) { try { sessionStorage.setItem(k, s); } catch (e) { storageOk = false; } } },
+    del: (k) => { delete mem[k]; if (storageOk) { try { sessionStorage.removeItem(k); } catch (e) { storageOk = false; } } },
   };
 
   /* ===== 2) Consent adapter (see §3). CMP calls are PLACEHOLDERS for your vendor's documented API ===== */
@@ -71,15 +75,21 @@ Documented APIs only; comments marked (inference) are design choices. Replace ev
   try { stored = CMP.read(); } catch (e) { stored = null; }     // a CMP failure means "no decision yet", never a throw
   if (stored === true || stored === false) settleOnce([toConsent(stored)]);
   setTimeout(() => settleOnce([]), CONSENT_WAIT_MS);            // [] = no tracking until updateConsents()
-  try {
-    CMP.subscribe((granted) => {
-      if (granted !== true && granted !== false) return;        // ignore empty notifications
-      latestConsent = toConsent(granted);
-      // updateConsents before init is undocumented (UNVERIFIED), so wait for init and apply the latest verdict then
-      if (sdkReady) SI.updateConsents(latestConsent);           // every time: the Promise applies a microtask later (field-guide-web §1.2)
-      settleOnce([latestConsent]);
-    });
-  } catch (e) { /* the ceiling timer still settles the Promise */ }
+  H.onConsentChange = (granted) => {                            // re-injection swaps this handler without stacking CMP listeners
+    if (granted !== true && granted !== false) return;          // ignore empty notifications
+    latestConsent = toConsent(granted);
+    // updateConsents before init is undocumented (UNVERIFIED), so wait for init and apply the latest verdict then
+    if (sdkReady) SI.updateConsents(latestConsent);             // every time: the Promise applies a microtask later (field-guide-web §1.2)
+    // On terminal pages (e.g. order confirmation) on a brand-new device where a cold visitor opts in late and clicks nothing else,
+    // prefer replaying the initial page view once via reinit() (per troubleshooting.md) rather than calling sendPageLoadEvents() alone,
+    // so the page view fires first before Purchase + partyIdentification and never suppresses the automatic anonymous identity event.
+    settleOnce([latestConsent]);
+  };
+  if (!H.cmpSubscribed) {
+    H.cmpSubscribed = true;
+    try { CMP.subscribe((granted) => H.onConsentChange && H.onConsentChange(granted)); }
+    catch (e) { H.cmpSubscribed = false; }                      // ceiling timer still settles the Promise
+  }
   const isOptedIn = () => {
     try {
       return SI.getConsents().some(({ consent }) =>
@@ -89,19 +99,24 @@ Documented APIs only; comments marked (inference) are design choices. Replace ev
 
   /* ===== 3) Page matchers: mutually exclusive, return a BOOLEAN (never a Promise) ===== */
   const path = () => window.location.pathname;
+  const matchPath = (pattern) => new RegExp(pattern).test(path()); // pass regex strings without slashes, e.g. "^/order-confirmation(?:/|$)"
   const is = {
-    orderConfirmation: () => /<ORDER_CONFIRMATION_PATH_REGEX>/.test(path()),
-    checkout:          () => /<CHECKOUT_PATH_REGEX>/.test(path()),
-    cart:              () => /<CART_PATH_REGEX>/.test(path()),
-    itemDetail:        () => /<ITEM_DETAIL_PATH_REGEX>/.test(path()),
-    category:          () => /<CATEGORY_PATH_REGEX>/.test(path()),
+    orderConfirmation: () => matchPath("<ORDER_CONFIRMATION_PATH_REGEX>"), // e.g. "^/order-confirmation(?:/|$)"
+    checkout:          () => matchPath("<CHECKOUT_PATH_REGEX>"),           // e.g. "^/checkout(?:/|$)"
+    cart:              () => matchPath("<CART_PATH_REGEX>"),               // e.g. "^/cart(?:/|$)"
+    itemDetail:        () => matchPath("<ITEM_DETAIL_PATH_REGEX>"),        // e.g. "^/item/[^/]+$"
+    category:          () => matchPath("<CATEGORY_PATH_REGEX>"),           // e.g. "^/category(?:/|$)"
     home:              () => path() === "/",
   };
   const onDomReady = (fn) => (document.readyState === "loading"
     ? document.addEventListener("DOMContentLoaded", fn, { once: true }) : fn());   // the tag runs in <head> (inference)
 
   /* ===== 4) Site data readers: prefer a server-rendered data layer or JSON-LD over DOM scraping ===== */
-  const readItemId = () => /* id of the item on this detail page */ null;
+  const readItemId = () => {                                    // single source of truth for catalogObject.id and contextualAttributes.anchorId
+    const el = document.querySelector("<ITEM_ROOT_SELECTOR>");
+    const id = el && el.getAttribute("<ITEM_ID_ATTR>");
+    return id ? id.trim() : null;                               // replace with your data layer / JSON-LD lookup if available
+  };
   const readCartLines = () => /* [{ catalogObjectType: "<ITEM_TYPE>", catalogObjectId, quantity, price, currency }]; return null when the cart data isn't available yet; [] only when the site confirms an empty cart */ null;
   const readAddedLine = () => /* the line just added: { catalogObjectType, catalogObjectId, quantity, price?, currency? } */ null;
   const readOrder = () => /* { id, totalValue, currency: "<CURRENCY>", lineItems: [...] } on the confirmation page, else null */ null;
@@ -119,9 +134,9 @@ Documented APIs only; comments marked (inference) are design choices. Replace ev
       }
     }
     const order = is.orderConfirmation() && readOrder();
-    if (order && memo.get("sp_order_sent") !== String(order.id)) {       // no duplicate purchase on reload (inference)
+    if (order && order.id != null && String(order.id).trim() !== "" && memo.get("sp_order_sent") !== String(order.id)) { // no duplicate purchase on reload (inference)
       SI.sendEvent({ interaction: { name: SI.OrderInteractionName.Purchase, order } });
-      memo.set("sp_order_sent", order.id);
+      memo.set("sp_order_sent", String(order.id));
     }
     const userId = readKnownUserId();
     let anonId = "";
@@ -138,12 +153,15 @@ Documented APIs only; comments marked (inference) are design choices. Replace ev
     }
   };
 
-  /* One pending handler at a time: run the page-load events after the first event of this page is sent (inference) */
+  /* One pending handler at a time: run page-load events asynchronously after the first page-view event sends (inference) */
   let pendingPageLoad = false;
-  const onFirstEventSent = () => {
+  const onFirstEventSent = (e) => {
+    const ev = e && e.detail && e.detail.actionEvent;
+    if (ev && ev.pageView === 0) return;                      // ignore non-page-view user actions when pageView is present
     pendingPageLoad = false;
     document.removeEventListener(SI.CustomEvents.OnEventSend, onFirstEventSent);
-    onDomReady(sendPageLoadEvents);
+    if (H.onEventSend === onFirstEventSent) H.onEventSend = null;
+    setTimeout(() => onDomReady(sendPageLoadEvents), 0);      // defer out of OnEventSend to avoid synchronous re-entrant sendEvent
   };
   const armPageLoadEvents = () => {
     if (pendingPageLoad) return;
@@ -165,7 +183,7 @@ Documented APIs only; comments marked (inference) are design choices. Replace ev
     swapListener(SI.CustomEvents.OnResetAnonymousId, "onReset", clearPartyMemo);
     swapListener(SI.CustomEvents.OnSetAnonymousId, "onSet", clearPartyMemo);
 
-    SI.initSitemap({
+    const sitemapConfig = {
       global: {
         locale: "<LOCALE>",                                   // e.g. "en_US": from the data layer or <html lang>, normalized to ll_CC
         listeners: [
@@ -191,7 +209,7 @@ Documented APIs only; comments marked (inference) are design choices. Replace ev
         { name: "item_detail", isMatch: is.itemDetail,
           interaction: { name: CatalogObjectInteractionName.ViewCatalogObject, catalogObject: {
             type: "<ITEM_TYPE>",                              // e.g. Product, Article, Offer
-            id: resolvers.fromSelectorAttribute("<ITEM_ROOT_SELECTOR>", "<ITEM_ID_ATTR>"),   // or fromJsonLd(...) (spelling: see §5 note), fromMeta(...), fromWindow("<DATA_LAYER_PATH>")
+            id: readItemId,                                   // unified with anchorId (or use resolvers.fromJsonLd / fromMeta / fromWindow)
           } },
           contextualAttributes: {                             // anchor for "similar / bought together" recommenders
             anchorId: readItemId,                             // must return the same value as catalogObject.id
@@ -205,7 +223,8 @@ Documented APIs only; comments marked (inference) are design choices. Replace ev
         { name: "home", isMatch: is.home,
           interaction: { name: "Home View", eventType: "userEngagement" } },
       ],
-    });
+    };
+    onDomReady(() => SI.initSitemap(sitemapConfig));          // ensures DOM attributes are present when script runs in <head>
   }).catch((err) => console.error("SP sitemap: initialization failed", err));   // a throw in .then() is otherwise silent
 })();
 ```
@@ -220,9 +239,9 @@ Documented APIs only; comments marked (inference) are design choices. Replace ev
 - Identity hardening (Field-observed, undocumented): the sign-out listener is the simplest case. Sites also need intent-armed network logout signals and a reset that's a no-op when nothing is bound. Append-only data layers need newest-first reads and positional suppression after logout. The `sessionStorage` memos are deliberately session-scoped (one repair per session), but key them to `getAnonymousId()` and write them only after `Opt In`. Patterns: [field-guide-web.md](field-guide-web.md) §2.
 - In-page changes without navigation (quick view, variant switch, filters, tabs): send a catalog event such as `QuickViewCatalogObject` with `sendEvent` from a listener [src](https://developer.salesforce.com/docs/data/salesforce-interactions-sdk/guide/c360a-api-catalog-interaction.html). Don't call `reinit()`.
 - Add to cart: the cart docs send `AddToCart` either from a sitemap listener or "from within your site's custom 'addToCart' function" [src](https://developer.salesforce.com/docs/data/salesforce-interactions-sdk/guide/c360a-api-cart-interaction.html). Sitemap and cart examples pass a callback argument `(event)`; the shape of that object isn't documented, so read the line from the site's data layer; outside the sitemap use `window.getSalesforceInteractions()`.
-- Timing: whether `initSitemap` waits for DOM ready before running resolvers is undocumented (UNVERIFIED). Prefer values available in `<head>` (a data layer on `window` set before the tag, `fromMeta`, `fromJsonLd`; the docs spell the JSON-LD resolver both `fromJsonLd` and `fromJsonLD`, so check which one your SDK exports (UNVERIFIED)), or test on slow pages.
-- First page before a first-time consent decision: if the decision arrives after the page interaction, that page view isn't sent. The SDK doesn't store or transmit before `Opt In`, so those events are dropped, not queued [src](https://developer.salesforce.com/docs/data/salesforce-interactions-sdk/guide/c360a-api-consent.html). `init()` resolving while the consents Promise is still pending is Field-observed, undocumented. On a multi-page site the next full load tracks normally. The starter doesn't replay that one view; replaying it is optional (handler step in [field-guide-web.md](field-guide-web.md) §1.2); see [troubleshooting.md](troubleshooting.md) (consent symptoms).
-- `OnEventSend` "is dispatched after an event has been successfully processed, and a request is made" [src](https://developer.salesforce.com/docs/data/salesforce-interactions-sdk/guide/c360a-api-integration.html); using its first occurrence as the "page interaction sent" signal is inference. If consent arrives mid-page, the page-load events run after the next sent event; the `isOptedIn()` guard blocks them before opt-in.
+- Timing: whether `initSitemap` waits for DOM ready before running resolvers is undocumented (UNVERIFIED), so the starter wraps `SI.initSitemap(sitemapConfig)` in `onDomReady(...)` so `<head>` execution doesn't miss DOM attributes. Still prefer values available in `<head>` (a data layer on `window` set before the tag, `fromMeta`, `fromJsonLd`; the docs spell the JSON-LD resolver both `fromJsonLd` and `fromJsonLD`, so check which one your SDK exports (UNVERIFIED)), and test on slow pages.
+- First page before a first-time consent decision: if the decision arrives after the page interaction, that page view isn't sent. The SDK doesn't store or transmit before `Opt In`, so those events are dropped, not queued [src](https://developer.salesforce.com/docs/data/salesforce-interactions-sdk/guide/c360a-api-consent.html). `init()` resolving while the consents Promise is still pending is Field-observed, undocumented. On a multi-page site the next full load tracks normally. The starter doesn't replay that one view; replaying it is optional (handler step in [field-guide-web.md](field-guide-web.md) §1.2); see [troubleshooting.md](troubleshooting.md) (consent symptoms). On terminal pages (such as order confirmation) on a brand-new device where a cold visitor opts in late and clicks nothing else, prefer replaying the initial page view once via `reinit()` (per [troubleshooting.md](troubleshooting.md)) right after `updateConsents()` rather than calling `sendPageLoadEvents()` alone, so the page view fires first before `Purchase` + `partyIdentification` and never suppresses the automatic anonymous `identity` event.
+- `OnEventSend` "is dispatched after an event has been successfully processed, and a request is made" [src](https://developer.salesforce.com/docs/data/salesforce-interactions-sdk/guide/c360a-api-integration.html); using its first non-action (`pageView !== 0`) occurrence as the "page interaction sent" signal and deferring `sendPageLoadEvents` via `setTimeout(..., 0)` to avoid synchronous re-entrant `sendEvent` is inference. If consent arrives mid-page, the page-load events run after the next sent page-view event; the `isOptedIn()` guard blocks them before opt-in.
 
 ## 3. Consent manager adapter (CMP-agnostic)
 
@@ -243,17 +262,22 @@ Documented APIs only; comments marked (inference) are design choices. Replace ev
     - Probe whether the CMP reloads the page on save.
 
     Details: [field-guide-web.md](field-guide-web.md) §1.
-  - After settling, route every change through `updateConsents()`; on `Opt Out` the SDK "immediately stops emitting events" [src](https://developer.salesforce.com/docs/data/salesforce-interactions-sdk/guide/c360a-api-salesforce-interactions-web-sdk.html).
+  - After settling, route every change through `updateConsents()`; on `Opt Out` the SDK "immediately stops emitting events" [src](https://developer.salesforce.com/docs/data/salesforce-interactions-sdk/guide/c360a-api-salesforce-interactions-web-sdk.html). On terminal pages (e.g. order confirmation) on a brand-new device where a cold visitor opts in late and clicks nothing else, prefer replaying the initial page view once via `reinit()` (per [troubleshooting.md](troubleshooting.md)) after `updateConsents()` rather than calling `sendPageLoadEvents()` alone, so the page view fires first before `Purchase` + `partyIdentification` and never suppresses the automatic anonymous `identity` event.
 
 ## 4. Optional SPA add-on (client-side routing only)
 
-Add this **only** if routes change without a full page load (SPA, or an SSR framework with client-side navigation). Paste it inside the starter's `init().then(...)`, after `SI.initSitemap(...)`; it uses the starter's `SI`, `H`, `swapListener` and `armPageLoadEvents`. A multi-page site never needs it.
+Add this **only** if routes change without a full page load (SPA, or an SSR framework with client-side navigation). Clear any prior `H.poll` immediately at the top of the IIFE right after defining `H` (outside `.then()`), so a failed re-injection can't leave an orphaned polling timer; paste the `setInterval` and `OnInit` lines inside the starter's `init().then(...)`, after `SI.initSitemap(...)`. It uses the starter's `SI`, `H`, `swapListener` and `armPageLoadEvents`. A multi-page site never needs it.
 
 ```js
     /* ===== OPTIONAL SPA ADD-ON: only for client-side routing ===== */
+    // 1) Place at the top of the IIFE right after defining H (outside .then()) so a failed re-injection never orphans a poll:
+    clearInterval(H.poll);
+    H.poll = null;
+
+    // 2) Place inside SI.init(...).then(...), after SI.initSitemap(...):
     // Documented baseline: poll the URL and reinit on change (SP example 500 ms; SDK example 200 ms).
     let currentUrl = window.location.href;
-    clearInterval(H.poll);                                    // re-injection: stop the previous poll first
+    clearInterval(H.poll);                                    // defensive stop before starting a fresh poll
     H.poll = setInterval(() => {
       if (currentUrl !== window.location.href) { currentUrl = window.location.href; SI.reinit(); }
     }, 500);
@@ -298,7 +322,7 @@ Sources: [src](https://developer.salesforce.com/docs/data/salesforce-interaction
 
 ## Gaps and uncertainties
 
-- Tag loading: `async`/`defer`, tag-manager deployment and CSP host lists are undocumented for SP (see [web-sdk-and-sitemap.md](web-sdk-and-sitemap.md) §1).
+- Tag loading: `async`/`defer` and tag-manager deployment are undocumented for SP (CSP nonce / `unsafe-inline` guidance is covered in [web-sdk-and-sitemap.md](web-sdk-and-sitemap.md) §1).
 - Whether `initSitemap` waits for DOM ready before resolving selectors; whether the page interaction is always the first `OnEventSend` of a page or virtual page; whether `init()` resolves before a pending `consents` Promise (observed: yes).
 - `sitemap` listener handler arguments; handler registration timing relative to the decision response for late-mounting components.
 - Calling `updateConsents()` before `init` resolves; which spelling of the JSON-LD resolver the SDK exports (`fromJsonLd` / `fromJsonLD`).

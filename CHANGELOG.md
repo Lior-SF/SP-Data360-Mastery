@@ -4,24 +4,40 @@ Notable changes to this skill. The format follows [Keep a Changelog](https://kee
 
 ## [Unreleased]
 
-Every change below was checked against the release 264 docs or the official web connector schema files.
+## [1.12.0] - 2026-12-22
+
+Full live-documentation audit and Winter '27 (October–December 2026 + Connect REST API `v68.0`) alignment, validator/CI hardening, code-sample bug fixes, privacy scrub, and blind QA pass (also rolls up the November 5, 2026 doc cross-check fixes from `main`).
 
 ### Added
 
-- `calculated-insights.md`: streaming insight limits from the Data 360 limits page.
-- `decisioning.md`: the SDK doesn't set `locale` automatically.
+- **Web experience templates (`Handlebars with JavaScript`):** documented all three template types (`Handlebars` legacy, `Handlebars with JavaScript` / `EnhancedHandlebars`, `Agent Script`), lifecycle hooks (`preRender`, `postRender`, `revert`, Promise/rejection/timeout/cleanup rules and `context` fields), direct Output Data Path & wildcard `*` substitution variable rules, WPM picker `defaultValue` requirement, and Content Security Policy (CSP nonce + WPM `style-src 'unsafe-inline'`) in `SKILL.md`, `references/wpm-experiences-campaigns.md`, `references/web-sdk-and-sitemap.md`, `references/troubleshooting.md`, `references/implementation-playbook.md` and `references/sp-vs-mcp.md`.
+- **New Winter '27 (Oct–Dec 2026) Salesforce Personalization & Data 360 features:**
+  - Third personalization type **`Profile Data`** (merge fields only, works with Data 360 real-time without an SP license or SP credits; points only).
+  - **Offer Treatment Selection** (Dec 2026, objective-based recommenders selecting from up to 100 variants per offer via a directly related `Content Variant DMO`), **Objective-Based Account Recommendations** (Oct 2026, B2B Account graphs), two predefined email objectives (**`Maximize Email Clicks`**, **`Maximize Revenue with Email Content`** on `Electronic Media`), and the **Full-Screen Guided Recommender Flow** with nested filter groups.
+  - New targeting resources **`User Agent`** and **`Location`** across decisioning, playbook, mobile and field-guide references.
+  - **On-Demand Analytics (`Update Analytics Now`)** up to 1×/hour for both Experiments and Attribution Intelligence, plus the **24-hour** Attribution schedule.
+  - **Marketing Cloud Next Campaigns** 1:1 linking with Personalization Campaigns, **Personalization Path Flow Elements** limits, and the **SP Learning Map**.
+  - **MCP Guided Transfer** (Nov 2026, External Client App per dataset + integrated Sitemap Converter) in `references/sp-vs-mcp.md` and `references/platform-and-setup.md`.
+  - **Data 360 SQL / `SQL Insights Builder`** (CTEs, `Data Lens`, `OR`/`IN`/`COALESCE`, Currency unsupported, Legacy SQL deprecation, `Data Cloud Calculated Insights Agent` Beta), **Data Graph Secondary Lookups** (3 fields on Standard DG, unsupported on Real-Time DG), **Automatic Empty String Exclusion**, **Adhoc Filter Child Limit**, **Idempotent Data Kit Redeployment**, and **Identity Resolution Recommended Match Rules**, **Per-Job Processing History** and **MDM Prematched Profile Import**.
+- **`scripts/test_validate_skill.py`:** 39-test stdlib `unittest` suite covering frontmatter, fences (including tilde and unclosed fences), links, URL-decoded paths, case-exactness, repo-root containment, anchors, citations, listings, cross-references, MCP rules and publication-safety patterns; executed automatically in GitHub Actions CI.
+- **Additional Data 360 & SDK details (Nov 5 cross-check):** streaming insight limits in `references/calculated-insights.md`, note that the SDK doesn't set `locale` automatically in `references/decisioning.md`, `Personalization Intelligence Admin` and enhanced data space security prerequisites in `SKILL.md`, and `PUT` guard for campaign-created and Marketing Cloud Next points in `references/headless-decisions.md`.
+
+### Changed
+
+- **Personalization Campaigns expanded:** updated all references and `SKILL.md` to reflect October 2026 support for both **`Dynamic Content`** and **`Recommendations & Offers`** across both **`website`** and **`mobile`** channels (flagging the stale `persnl_campaign_prereq.htm` doc conflict).
+- **Billing & limits:** updated billable usage to two usage types (`Personalization Decision` Personalization Credits vs `Personalization Decisioning` Flex Credits), added the `Real-Time Personalization - MUVs (100K)` add-on and MC Next non-billed feature split, and raised documented limits (filter conditions `10` → `25`, item CI / profile DG / DMO filter values `100` → `500`, MCA/MCE+ `3` objective-based recommenders).
+- **WPM access & `Page URL` caveat:** promoted the `Data Cloud Setup` → `Websites & Mobile Apps` → `Personalization` tab → `Open Web Personalization Manager` launch path (keeping `?sf_personalization_wpm` as Alternative) and documented that WPM `Page URL` runs before sitemap resolution, skipping contextual attributes (`Visit Context`, `anchorId`) unless `Current Page Type` is used.
+- **Connect REST API `v68.0` & DMO API names:** bumped `references/headless-decisions.md` and troubleshooting examples to `v68.0` (`v67.0+` min for `targetingRules`), added `GET /personalization/personalization-points` and `personalization-schemas`, added `"experiments"` to `READ_ONLY` in `clean()`, added `MarketingPersonalizationCampaign`/`Wpm` to `source`, resolved `isMapped` as `v68.0` API version skew, updated DMO API names to `ssot__…__dlm` and `PersnlRcmdItemLog_std__dlm`, and resolved the 15 KB IR input-record limit (primary + contact points) and the 10 related-DMO real-time insight cap (org-wide across all data spaces).
+- **Mobile SDK, Agentforce & Experience Cloud:** documented the **React Native Low-Code v3.0.0** breaking split (`@salesforce-data-cloud/react-native-cdp` + `@sfmc/react-native-sfmc-core`), iOS low-code pod `~> 1.2`, Android `compileSdk 36`, native `eventFlushRate` quantity `1`, Agentforce `Topic` → `Subagent` rename, Experience Cloud `Data 360` card / modern LWR URLs / Aura mappings / Agentforce Orchestrator editions, and marked `track-personalization-engagement.html` as legacy for web alongside `persnl_experience_web_engagement_tracking.htm` (`No Schema (Default)`, View/Click only on web).
+- **Real-time refresh & insights:** documented the two-layer `Data Graph Refresh Process` (millisecond Overlay for Web SDK, Ingestion API and CRM + 30-minute background lakehouse graph + daily full rebuild), real-time session merge behavior for CIs and standard segments, the internal 264 real-time insight aggregate conflict (`Count`/`Sum`/`Maximum`/`Minimum`), and removal of streaming insights from the 264 data-graph structures doc.
+- **Validator & CI hardening:** `.github/workflows/validate.yml` now fails closed on `push` and same-repo PRs when `BANNED_TERMS` is missing/empty (instead of silently dropping `--require-terms`), and `scripts/validate_skill.py` now checks JWTs, AWS `ASIA` keys, Salesforce `3MVG9` consumer keys, hyphenated Data 360 tenant hosts, beacon URLs, `vf.force.com`/`evergage.com` hosts, non-`\b` Salesforce IDs, concatenated multi-word banned terms, explicit missing `--terms-file`, UTF-8 BOM, inline triple-backtick/tilde/unclosed fences, MCP heading-stack inheritance and root `.htm` URLs, titled `[src]` links, case-exact paths, repo-root containment, duplicate GitHub anchor slugs, stale listing entries, range endpoints and intra-file `§N` cross-references.
+- **`README.md` & `CONTRIBUTING.md`:** updated the Accuracy model verification record to v1.12.0 (December 2026), added `(verbatim)`, aligned `SKILL.md` limit wording (`500 lines or fewer`), and documented the validator unit tests and fail-closed CI behavior.
 
 ### Fixed
 
-- Starter sitemap and Web SDK reference now send `IDName` (defined as required in the official `/250/` and `/260/` web connector schemas) instead of `IDNameWeb`.
-- Implementation playbook: identity resolution and Use Case Setup now come after the data streams and DLO→DMO mappings they depend on; added the Basic Settings Unified Individual step.
-- `headless-decisions.md`: added a guard against PUT on campaign-created points and on points created from Marketing Cloud Next emails or landing pages.
-- `troubleshooting.md`: warning that changing `cookieDomain` on a live site resets returning visitors' anonymous IDs; console probes should use `window.getSalesforceInteractions()`.
-- Sitemap template: sign-out also calls `clearPersistedIdentities()`; `anchorId` is noted as needing the same value as `catalogObject.id`; and the stock schemas' lack of `userEngagement` is stated.
-- Removed `UNVERIFIED` where the docs answer it (real-time insight related-DMO cap is org-wide, time tracking is release 262, HTTP 429 throttling, Query Editor permission set label); added qualifiers for Exact Normalized in real time, the once-a-day ruleset limit and no-control-cohort experiments.
-- Corrected citations and SQL: default of 12 recommendations, `std__` vs `ssot__` foreign-key caveat, `event_day` alias, Q10b labelled as source records.
-- `SKILL.md`: `Personalization Intelligence Admin` and enhanced data space security prerequisites.
-- `headless-decisions.md`: the data graph child-record cap is the documented default of 100, adjustable to 1,000, and the sort field is chosen rather than fixed as the primary key. Real-time matching also notes that email and phone can use Exact Normalized.
+- **Privacy & generic wording:** generalized field examples and troubleshooting wording across references, and replaced unlisted `(design pattern)` in `references/implementation-playbook.md` with `(inference)`.
+- **Removed dead 404 docs & doc-drift bugs:** removed dead links (`mc_persnl_personalization_schema_configure.htm`, `persnl_analytics_attribution_settings.htm`, `persnl_setup_pers_attribution_intel_data_deploy.htm`), replaced stale `c360_a_calculated_insights_aggregates.htm` identity-link citations, updated `50% HDI` → `50% Credible Interval`, fixed `Chance to beat all` control condition and no-control-cohort experiment option, aligned WPM `Disabled` off-label as `(UNVERIFIED)`, fixed the `troubleshooting.md` experiment participant-count contradiction, fixed `implementation-playbook.md` Pattern 5 (`Current Page Type`) and setup order (IR ruleset & Use Case Setup after stream mapping + Basic Settings step), and incorporated the Nov 5 doc cross-check fixes (`IDName` default, `clearPersistedIdentities()`, `window.getSalesforceInteractions()`, live `cookieDomain` warning, child-record cap/sort wording, `Exact Normalized` email/phone qualifier, `event_day` alias, HTTP 429 throttling, Query Editor permission label, and Q10b source-records framing).
+- **JavaScript & SQL sample bugs:** fixed `references/troubleshooting.md` reload triage (IIFE + SPA/`reinit()` vs Local Overrides/`Inject` + guarded `getConsents()` purpose check), hardened `references/sitemap-templates.md` (`H.mem` fallback on `QuotaExceededError`, single `CMP.subscribe` hook, non-empty `order.id` guard, deferred `sendPageLoadEvents`, unified `readItemId`, `onDomReady(initSitemap)`, safe path regex helper, immediate `H.poll` clear), restored `el.dataset.spOriginal` on empty content in `references/wpm-experiences-campaigns.md`, made all JS blocks pass `node --check`, and fixed SQL across `references/sql-cookbook.md`, `references/measurement-and-attribution.md`, `references/data-360-foundations.md` and `references/field-guide-data.md` (Data 360 SQL `DATE_TRUNC`/`DATE_ADD`, `NULLIF` divide-by-zero guard, `WHERE` action and `IS NOT NULL` filters, ad-hoc funnel `GROUP BY` IDs, and missing SQL status tag).
 
 ## [1.11.1] - 2026-11-02
 
@@ -61,7 +77,7 @@ Full audit of the repo: contradictions, code errors, dangling references and use
 - `references/wpm-experiences-campaigns.md`: the content zone handler example guards null and restores the original content on revert.
 - `references/sql-cookbook.md`, `references/measurement-and-attribution.md`: click-through rate uses `100.0 *`, the shared-identifier query is masked by default, a dead documentation link was removed, and IDs and consent values in examples are placeholders.
 - `references/decisioning.md`, `references/troubleshooting.md`, `references/implementation-playbook.md`, `references/calculated-insights.md`: `EnableDiagnostics` on authenticated calls is marked UNVERIFIED, plus smaller wording and cross-reference fixes.
-- `CHANGELOG.md` compare links: `[Unreleased]` now starts at `v1.11.0`, and `[1.11.0]` was added. Two historic `field-guide-data.md §3.1` mentions are marked "since renumbered".
+- `CHANGELOG.md` compare links: `[Unreleased]` now starts at `v1.11.1`, and `[1.11.0]` was added. Two historic `field-guide-data.md §3.1` mentions are marked "since renumbered".
 
 ## [1.11.0] - 2026-11-02
 
@@ -407,7 +423,8 @@ Generality and QA release. A blind QA ran 24 new-customer questions against v1.0
 - `scripts/validate_skill.py` and a CI workflow that check structure, links, citations and publication safety.
 - Issue templates, a pull request template and code owners.
 
-[Unreleased]: https://github.com/Lior-SF/SP-Data360-Mastery/compare/v1.11.1...HEAD
+[Unreleased]: https://github.com/Lior-SF/SP-Data360-Mastery/compare/v1.12.0...HEAD
+[1.12.0]: https://github.com/Lior-SF/SP-Data360-Mastery/compare/v1.11.1...v1.12.0
 [1.11.1]: https://github.com/Lior-SF/SP-Data360-Mastery/compare/v1.11.0...v1.11.1
 [1.11.0]: https://github.com/Lior-SF/SP-Data360-Mastery/compare/v1.10.5...v1.11.0
 [1.10.5]: https://github.com/Lior-SF/SP-Data360-Mastery/compare/v1.10.4...v1.10.5
