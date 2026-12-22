@@ -286,7 +286,7 @@ SalesforceInteractions.init({
 | Recommenders per org (all data spaces) | 10 (includes objective-based recommenders from Personalization Card, MCA, and MCE+; `1` objective-based with Personalization Card; `3` objective-based with MCA or MCE+); increase via Support |
 | Full recommender data refresh | Daily |
 | Recommendation requests per minute per tenant | 60000 |
-| Recommendations returned | 24 maximum (default up to 12 [src](https://help.salesforce.com/s/articleView?id=mktg.persnl_recommender_considerations.htm&release=264.0.0&type=5); raise with Maximum Number of Recommendations to Return) |
+| Recommendations returned | 24 maximum (default up to 12 [src](https://help.salesforce.com/s/articleView?id=mktg.persnl_recommender_considerations.htm&release=264.0.0&type=5); the UI label for raising it, "Maximum Number of Recommendations to Return", is (UNVERIFIED) in the 264 docs) |
 | Recommender objectives per org | 10 |
 | Include/exclude filter conditions | 25 |
 | Item DG CI values considered (dimensions + measures) | Top 500 values |

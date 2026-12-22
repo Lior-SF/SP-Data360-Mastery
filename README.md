@@ -147,7 +147,7 @@ Install by git clone only. Don't copy or zip the folder with a private terms fil
 - **`(inference)`** — reasoned from the cited documentation, not stated by it.
 - **`(workshop source)`** and **`(third-party)`** — a secondary source: a Salesforce partner workshop, or a site that isn't Salesforce. Treat these as hints, not documentation.
 - **`(verbatim)`** / **`doc sample (verbatim)`** — copied directly from an official Salesforce page or sample.
-- **Verification:** the entire skill — `SKILL.md` and every file under `references/`, including `headless-decisions.md` and the field guides — was re-verified against live release 264 (Winter '27, October–December 2026) documentation and Connect REST API `v68.0` in v1.12.0 (December 2026), confirming each cited page belongs to Salesforce Personalization rather than MCP, plus blind QA evaluation and automated validator unit tests. See [CHANGELOG.md](CHANGELOG.md). Where two official pages disagree, the skill says so instead of picking one.
+- **Verification:** the entire skill — `SKILL.md` and every file under `references/`, including `headless-decisions.md` and the field guides — was re-verified against live release 264 (Winter '27, October–December 2026) documentation and Connect REST API `v68.0` in v1.12.0 (December 2026), confirming each cited page belongs to Salesforce Personalization rather than MCP, plus blind QA evaluation and automated validator unit tests. Statements labeled `(UNVERIFIED)`, `(Field-observed, undocumented)`, `(Field-verified)` or `(inference)` stay labeled where the docs don't confirm them. See [CHANGELOG.md](CHANGELOG.md). Where two official pages disagree, the skill says so instead of picking one.
 
 ## Report a problem or contribute
 
